@@ -46,8 +46,8 @@ function me_(){if(!me||!pub||!st||!inp||busy())return;const F=st.flags||{};
   <section class="card"><h2>About you</h2><p>${me.bio}</p><p class="lab">Your name</p><p>${inp.name||'Not set'} <button class="alt sm" data-rename="1">Change</button></p><p class="lab">Travelling with</p><p>${me.partner}</p><p class="lab">What to wear</p><p>${me.wear}</p><p class="lab">Your couple's cocktail</p><p>${me.cocktail}</p></section>
   ${!(st.step>0)?H`<section class="card"><h2>Before you board</h2><ul>${pub.ship.brief.map(b=>H`<li>${b}</li>`)}</ul></section>`:''}`}
 function sel(k,v,all){return H`<select data-in="${k}" aria-label="Choose a passenger"><option value="">Choose a passenger</option>${others().filter(c=>all||c.id!==st.ghost).map(c=>raw(`<option value="${c.id}"${c.id===v?' selected':''}>${esc(full(c))}</option>`))}</select>`}
-let susDone=false;
-function sus_(){if(susDone||!notes||!me||!pub)return;susDone=true;const s=notes.s||{};
+let susDone=0;
+function sus_(){if(!notes||!me||!pub||susDone===pub.characters.length||$('#v-sus').contains(document.activeElement))return;susDone=pub.characters.length;const s=notes.s||{};
   $('#v-sus').innerHTML=h`<p style="color:#d9ecf0">Your notes save as you type. Someone may win a swap and read them, so don't write your own secret here.</p>${others().map(c=>{const n=s[c.id]||{};return H`<details><summary>${c.name}<span data-nm="${c.id}" style="font-weight:700;color:var(--pink)">${nm(c.id)?'Played by '+nm(c.id):''}</span><span>${c.tag}</span></summary><p>${pub.bios[c.id]}</p>${[['alibi','Alibi'],['hiding','Seems to be hiding'],['free','Other notes']].map(([k,l])=>H`<label for="${c.id+k}">${l}</label><textarea id="${c.id+k}" data-note="${c.id}.${k}" maxlength="2000">${n[k]||''}</textarea>`)}</details>`})}
   <section class="card"><label for="gen">General notes and theories</label><textarea id="gen" data-note="general" maxlength="4000">${notes.general||''}</textarea></section>`}
 const exh=e=>H`<section class="card ex">${e.n?H`<p class="mute">Exhibit ${e.n}</p>`:''}<h2>${e.title}</h2>${e.svg?raw(e.svg):''}<div class="${e.mono?'mono':''}">${e.lines.map(l=>H`<p>${l}</p>`)}</div></section>`;
@@ -69,7 +69,7 @@ app.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return
   if(d.rename)gate_(true);if(d.gx){$('#gate').innerHTML='';gate=0}
   if(d.hide){delete shown[d.hide];me_()}});
 app.addEventListener('input',e=>{const d=e.target.dataset,v=e.target.value;
-  if(d.note){const [c,k]=d.note.split('.');save('notes/'+token,k?{s:{[c]:{[k]:v}}}:{general:v})}
+  if(d.note){const [c,k]=d.note.split('.');const n=()=>k?{s:{[c]:{[k]:v}}}:{general:v};merge2(notes,n());save('notes/'+token,n())}
   if(d.in){inp[d.in]=v;save('inputs/'+token,{[d.in]:v});if(e.target.tagName==='SELECT'){flush('inputs/'+token);e.target.blur();me_()}}});
 app.addEventListener('focusout',e=>{if($('#v-me')&&$('#v-me').contains(e.target)&&e.target.dataset.in){flush('inputs/'+token);setTimeout(me_,150)}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){shown={};if($('#v-me')&&me)me_()}});

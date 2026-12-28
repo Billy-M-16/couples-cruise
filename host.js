@@ -2,7 +2,7 @@ window.startHost=function(S,app){
 app.classList.add('host');let pub=null,story=null,keys=null,st=null,P={},W={},N={},sig=0,view=0,msg='',offs=[],checks=null;
 S.onAuth(u=>{if(!u){app.innerHTML=h`<header><h1>Host sign-in</h1><p>Use the Google account named in your Firebase rules.</p></header><button id="in">Sign in with Google</button><p id="se" style="color:#fff;margin-top:12px"></p>`;app.querySelector('#in').onclick=()=>S.signIn().catch(e=>app.querySelector('#se').textContent=e.code==='auth/unauthorized-domain'?'Add this website\'s domain in Firebase: Authentication > Settings > Authorised domains.':e.message);return}
   load().catch(e=>{app.innerHTML=h`<header><h1>Can't open the host screen</h1></header><div class="err">You're signed in as ${u.email}, but the database said no. Check that this exact address is in your Firestore rules and that the rules are published.<br>(${e.message})</div><button id="so">Sign out</button>`;app.querySelector('#so').onclick=()=>S.signOut()})});
-async function load(){const x=await S.get('host/story');if(!x)return setup();story=JSON.parse(x.json);keys=x.keys;view=-1;offs.forEach(f=>f());offs=[];
+async function load(){const x=await S.get('host/story');if(!x)return setup();story=JSON.parse(x.json);keys=x.keys;view=-1;st=null;offs.forEach(f=>f());offs=[];
   offs.push(S.on('game/public',d=>{pub=d;sync()}),S.on('game/state',d=>{st=d;if(view<0||sig!==d.step){view=d.step;sig=d.step}draw()}));
   for(const c of story.characters){const t=keys[c.id];offs.push(S.on('inputs/'+t,d=>{P[c.id]=d||{};sync();draw()}),S.on('wallets/'+t,d=>{W[c.id]=d||{};draw()}))}}
 const nm=id=>(P[id]||{}).name||'',full=c=>c.name+(nm(c.id)?` (${nm(c.id)})`:'');
@@ -15,11 +15,20 @@ function setup(){app.innerHTML=h`<header><h1>Set up the game</h1><p>Choose the p
 const key=()=>Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>'abcdefghjkmnpqrstuvwxyz23456789'[b%31]).join('');
 async function seed(s,old){const keep={};s.characters.forEach(c=>keep[c.id]=nm(c.id));const k={};s.characters.forEach(c=>k[c.id]=old[c.id]||key());const J=[];
   J.push(S.set('game/state',{step:0,title:'',drink:0,released:{},flags:{},ghost:'',lights:false,exhibitIds:[...s.exhibits.map(e=>e.id),'ghost']}));
-  J.push(S.set('game/public',{names:keep,ship:s.ship,characters:s.characters.map(({id,name,tag})=>({id,name,tag})),bios:Object.fromEntries(s.characters.map(c=>[c.id,'Travelling with '+c.partner+'.']))}));
+  J.push(S.set('game/public',pubOf(s,keep)));
   for(const c of s.characters){const t=k[c.id];const {id,name,partner,tag,bio,wear,cocktail}=c;
     J.push(S.set('players/'+t,{id,name,partner,tag,bio,wear,cocktail}),S.set('secrets/'+t,c.secret),S.set('alibis/'+t,c.alibi),S.set('wallets/'+t,{tokens:0,gossip:[],extra:[]}),S.set('notes/'+t,{}),S.set('inputs/'+t,keep[id]?{name:keep[id]}:{}),S.del('swaps/'+t))}
   for(const e of s.exhibits)J.push(S.set('exhibits/'+e.id,e));J.push(S.del('exhibits/ghost'));
   await Promise.all(J);await S.set('host/story',{json:JSON.stringify(s),keys:k})}
+/* Loads a changed story without touching anyone's link, name, notes or tokens. */
+async function update(s){if(!s.characters)throw Error('That isn\'t the story file.');const gone=story.characters.filter(c=>!s.characters.some(x=>x.id===c.id));if(gone.length)throw Error('That file is missing '+gone.map(c=>c.name).join(', ')+'.');
+  const k={...keys},J=[],added=[];for(const c of s.characters){const fresh=!k[c.id];if(fresh){k[c.id]=key();added.push(c.name)}const t=k[c.id],{id,name,partner,tag,bio,wear,cocktail}=c;
+    J.push(S.set('players/'+t,{id,name,partner,tag,bio,wear,cocktail}),S.set('secrets/'+t,c.secret),S.set('alibis/'+t,c.alibi));if(fresh)J.push(S.set('wallets/'+t,{tokens:0,gossip:[],extra:[]}),S.set('notes/'+t,{}),S.set('inputs/'+t,{}))}
+  for(const e of s.exhibits)J.push(S.set('exhibits/'+e.id,e));
+  J.push(S.set('game/public',pubOf(s,Object.fromEntries(s.characters.map(c=>[c.id,nm(c.id)])))),S.set('game/state',{exhibitIds:[...s.exhibits.map(e=>e.id),'ghost']},true));
+  await Promise.all(J);await S.set('host/story',{json:JSON.stringify(s),keys:k});await load();return 'Story updated. '+(added.length?'Added '+added.join(' and ')+'. ':'')+'All existing links are the same.'}
+const pubOf=(s,names)=>({names,ship:s.ship,characters:s.characters.map(({id,name,tag})=>({id,name,tag})),bios:Object.fromEntries(s.characters.map(c=>[c.id,'Travelling with '+c.partner+'.']))});
+function pickFile(){const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.id='upd';i.hidden=true;document.body.append(i);i.onchange=async()=>{try{msg='Updating the story…';draw();msg=await update(JSON.parse(await i.files[0].text()))}catch(x){msg='That didn\'t work: '+x.message}i.remove();draw();scrollTo(0,0)};i.click()}
 const C=id=>story.characters.find(c=>c.id===id),tk=id=>keys[id];
 const link=id=>location.origin+location.pathname+location.search+'#p='+tk(id);
 async function go(i){const s=story.steps[i],rel={},fl={slips:false,letters:false,theories:false,...s.flags};story.steps.forEach((x,j)=>x.release.forEach(r=>rel[r]=j<=i));
@@ -46,7 +55,7 @@ ${msg?H`<div class="card" role="status">${msg}</div>`:''}
 <div class="cols"><div>
 <section class="card"><p class="mute">${s.time}${s.drink?' · Cocktail '+s.drink:''}${now?' · Happening now':''}</p><h2>${s.title}</h2>${s.text.map(t=>H`<p>${hush(t)}</p>`)}${s.say?H`<p class="say">"${s.say}"</p>`:''}
 <div class="row">${now?(view<story.steps.length-1?H`<button data-a="view" data-v="${view+1}">Next: ${story.steps[view+1].title}</button>`:''):H`<button class="hot" data-a="go" data-v="${view}">${view<st.step?'Go back to this step':'Start this step'}</button><button class="alt" data-a="view" data-v="${st.step}">Cancel</button>`}</div></section>
-${F.slips||st.ghost||st.lights?H`<section class="card"><h2>Second murder</h2>${st.ghost?H`<p>${full(C(st.ghost))} is dead.</p><button class="alt sm" data-a="unkill">Undo</button>`:H`<p>${sent} of 11 names are in. The murderer picked: <b>${!pick?'nobody yet':pick===mu?'themselves, so choose someone below':full(C(pick))}</b></p><div class="row"><button data-a="lights">${st.lights?'Lights on':'Lights out'}</button></div><label for="v">Victim</label><select id="v" data-f="v"><option value="">Choose</option>${opts(form.v||valid)}</select><div class="row" style="margin-top:10px"><button class="hot" data-a="kill">Confirm the murder</button></div>`}</section>`:''}
+${F.slips||st.ghost||st.lights?H`<section class="card"><h2>Second murder</h2>${st.ghost?H`<p>${full(C(st.ghost))} is dead.</p><button class="alt sm" data-a="unkill">Undo</button>`:H`<p>${sent} of ${story.characters.length} names are in. The murderer picked: <b>${!pick?'nobody yet':pick===mu?'themselves, so choose someone below':full(C(pick))}</b></p><div class="row"><button data-a="lights">${st.lights?'Lights on':'Lights out'}</button></div><label for="v">Victim</label><select id="v" data-f="v"><option value="">Choose</option>${opts(form.v||valid)}</select><div class="row" style="margin-top:10px"><button class="hot" data-a="kill">Confirm the murder</button></div>`}</section>`:''}
 <section class="card"><h2>Notes swap</h2><p>Each person reads the other's notes for 3 minutes. Secrets are never shown.</p><div class="row" style="flex-wrap:nowrap"><select data-f="a" aria-label="Winner"><option value="">Winner</option>${opts(form.a)}</select><select data-f="b" aria-label="Swaps with"><option value="">Swaps with</option>${opts(form.b)}</select></div><div class="row" style="margin-top:10px"><button data-a="swap">Start the swap</button><button class="alt" data-a="endswap">End it early</button></div></section>
 <section class="card"><h2>Running order</h2>${story.steps.map((x,i)=>raw(`<button class="step ${i===st.step?'on':i<st.step?'done':''}" data-a="view" data-v="${i}"><b>${esc(x.time)}</b><span>${esc(x.title)}</span></button>`))}</section>
 </div><div>
@@ -55,7 +64,7 @@ ${F.slips||st.ghost||st.lights?H`<section class="card"><h2>Second murder</h2>${s
 <div class="row"><button class="sm alt" data-a="tok" data-c="${c.id}" data-v="1" aria-label="Give ${c.name} a token">+1</button><button class="sm alt" data-a="tok" data-c="${c.id}" data-v="-1" aria-label="Take a token from ${c.name}">−1</button><button class="sm alt" data-a="name" data-c="${c.id}">${nm(c.id)?'Rename':'Add name'}</button><button class="sm alt" data-a="gos" data-c="${c.id}"${raw((w.tokens||0)<2?' disabled':'')}>Sell gossip (2)</button></div>
 ${p.letter?H`<p class="mute" style="margin-top:8px">Love letter: ${p.letter}</p>`:''}${p.who?H`<p style="margin-top:8px"><b>Theory: ${full(C(p.who))}.</b> ${p.why||''}</p>`:''}</div>`})}</section>
 <section class="card"><h2>Player links</h2>${open.links?H`<p>Each link is private to one character. Send it only to the person playing them.</p>${story.characters.map(c=>H`<div class="pl"><h3>${full(c)}</h3><div class="row"><button class="sm" data-a="copy" data-c="${c.id}">Copy message</button><a class="btn sm alt" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text(c))}">WhatsApp</a><a class="btn sm alt" target="_blank" rel="noopener" href="${link(c.id)}">Open</a></div></div>`)}<button class="alt sm" data-a="links">Hide links</button>`:H`<button data-a="links">Show links</button>`}</section>
-<section class="card"><h2>Setup</h2>${S.demo?'':H`<p>Run this before you send the links.</p><button data-a="check">Check my setup</button>`}${checks?H`<ul style="margin-top:12px">${checks.map(([ok,n])=>H`<li><span class="chip ${ok?'ok':'bad'}">${ok?'OK':'Problem'}</span> ${n}</li>`)}</ul>`:''}<p style="margin-top:14px">Resetting clears all notes, tokens and progress. Player links and names stay the same.</p><button class="alt" data-a="reset">Reset the game</button></section>
+<section class="card"><h2>Setup</h2>${S.demo?'':H`<p>Run this before you send the links.</p><button data-a="check">Check my setup</button>`}${checks?H`<ul style="margin-top:12px">${checks.map(([ok,n])=>H`<li><span class="chip ${ok?'ok':'bad'}">${ok?'OK':'Problem'}</span> ${n}</li>`)}</ul>`:''}<p style="margin-top:14px">Got a new story file? Updating keeps every link, name and note.</p><button class="alt" data-a="update">Update the story</button><p style="margin-top:14px">Resetting clears all notes, tokens and progress. Player links and names stay the same.</p><button class="alt" data-a="reset">Reset the game</button></section>
 </div></div>`}
 const text=c=>`${nm(c.id)?'Hi '+nm(c.id)+'. ':''}You're invited aboard the MV Island Romance. You're playing ${c.name}. Open this link for your character, and keep it private: ${link(c.id)}`;
 let armed=0;
@@ -71,6 +80,7 @@ app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b|
  else if(a==='unkill')await unkill();
  else if(a==='swap'){if(!form.a||!form.b||form.a===form.b)msg='Choose two different people.';else{await swap(form.a,form.b);msg='Swap started. It ends by itself after 3 minutes.'}}
  else if(a==='endswap'){await Promise.all(story.characters.map(x=>S.del('swaps/'+tk(x.id))));msg='Swap ended.'}
+ else if(a==='update')pickFile();
  else if(a==='links')open.links=!open.links;
  else if(a==='copy'){await navigator.clipboard.writeText(text(C(c)));msg='Message copied for '+C(c).name+'.'}
  else if(a==='check'){msg='';await check()}
