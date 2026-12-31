@@ -50,7 +50,7 @@ const opts=(sel,skip)=>story.characters.filter(c=>c.id!==skip).map(c=>raw(`<opti
 let open={links:false},form={a:'',b:'',v:''};
 function draw(){if(!st||!story)return;const ae=document.activeElement;if(ae&&ae.tagName==='SELECT'&&app.contains(ae))return;const s=story.steps[view],now=view===st.step,mu=story.murderer,pick=(P[mu]||{}).slip,sent=story.characters.filter(c=>(P[c.id]||{}).slip).length,F=st.flags||{};
 const valid=pick&&pick!==mu?pick:'';
-app.innerHTML=h`<header><div class="row" style="justify-content:space-between"><div><p>Host screen. Keep this hidden.${S.demo?' Demo mode.':''}</p><h1>MV Island Romance</h1></div>${S.demo?'':H`<button class="sm alt" data-a="out">Sign out</button>`}</div></header>
+app.innerHTML=h`<header><div class="row" style="justify-content:space-between"><div><p>Host screen. Keep this hidden.${S.demo?' Demo mode.':''}</p><h1>MV Island Romance</h1></div><div class="row"><button class="sm" data-a="files">Character files</button>${S.demo?'':H`<button class="sm alt" data-a="out">Sign out</button>`}</div></div></header>
 ${msg?H`<div class="card" role="status">${msg}</div>`:''}
 <div class="cols"><div>
 <section class="card"><p class="mute">${s.time}${s.drink?' · Cocktail '+s.drink:''}${now?' · Happening now':''}</p><h2>${s.title}</h2>${s.text.map(t=>H`<p>${hush(t)}</p>`)}${s.say?H`<p class="say">"${s.say}"</p>`:''}
@@ -67,9 +67,10 @@ ${p.letter?H`<p class="mute" style="margin-top:8px">Love letter: ${p.letter}</p>
 <section class="card"><h2>Setup</h2>${S.demo?'':H`<p>Run this before you send the links.</p><button data-a="check">Check my setup</button>`}${checks?H`<ul style="margin-top:12px">${checks.map(([ok,n])=>H`<li><span class="chip ${ok?'ok':'bad'}">${ok?'OK':'Problem'}</span> ${n}</li>`)}</ul>`:''}<p style="margin-top:14px">Got a new story file? Updating keeps every link, name and note.</p><button class="alt" data-a="update">Update the story</button><p style="margin-top:14px">Resetting clears all notes, tokens and progress. Player links and names stay the same.</p><button class="alt" data-a="reset">Reset the game</button></section>
 </div></div>`}
 const text=c=>`${nm(c.id)?'Hi '+nm(c.id)+'. ':''}You're invited aboard the MV Island Romance. You're playing ${c.name}. Open this link for your character, and keep it private: ${link(c.id)}`;
+const files=hostFiles(()=>({story,name:nm,released:(st&&st.released)||{}}));
 let armed=0;
 app.addEventListener('change',e=>{const f=e.target.dataset.f;if(f){form[f]=e.target.value;e.target.blur();draw()}});
-app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||!b.dataset.a)return;const {a,v,c}=b.dataset;msg='';b.disabled=true;
+app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||!b.dataset.a)return;if(b.dataset.a==='files')return files.open();const {a,v,c}=b.dataset;msg='';b.disabled=true;
  try{if(a==='view'){view=+v;scrollTo(0,0)}
  else if(a==='go'){sig=+v;await go(+v);scrollTo(0,0)}
  else if(a==='tok')await S.set('wallets/'+tk(c),{tokens:Math.max(0,((W[c]||{}).tokens||0)+ +v)},true);

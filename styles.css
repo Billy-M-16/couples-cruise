@@ -25,3 +25,5 @@ table{width:100%;border-collapse:collapse}td{padding:7px 8px 7px 0;border-bottom
 .say{border-left:4px solid var(--pink);padding-left:12px;font-style:italic}.step{display:flex;width:100%;text-align:left;gap:10px;background:none;color:var(--ink);font-weight:500;min-height:42px;padding:6px 8px}.step.on{background:var(--sun);font-weight:700}.step.done{color:var(--mute)}.step b{width:56px;flex:none}
 .pl{border-top:1px solid #d5dde0;padding:12px 0}.chip{font-size:13px;font-weight:700;border-radius:20px;padding:2px 10px;background:#e4eef0;color:var(--ink)}.chip.ok{background:#cdeedd}.chip.bad{background:#fbd5e4}
 .err{background:#fbd5e4;border-radius:10px;padding:12px;margin-bottom:14px}
+#files{position:fixed;inset:0;z-index:30;background:var(--navy);overflow:auto;overscroll-behavior:contain}#files[hidden]{display:none}.fwrap{max-width:760px;margin:0 auto;padding:16px 16px 60px}.ftop{margin-bottom:16px}.ftop p{color:#d9ecf0;margin:8px 0 4px}
+#files details[hidden]{display:none}#files details h3{margin:18px 0 6px;padding-top:12px;border-top:1px solid #d5dde0}#files details h3 .chip{font-family:'DM Sans',sans-serif;letter-spacing:0}
